@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="color-scheme" content="dark"/>
+<title>三个圆盘 · 最大覆盖选址小游戏</title>
+<style>
+  :root{
+    --text:#e9eefc; --muted:#93a0bd; --dim:#6c7a99;
+    --line:rgba(255,255,255,.10); --card:rgba(255,255,255,.045);
+    --cyan:#38bdf8; --violet:#a78bfa; --green:#34d399;
+    --amber:#fbbf24; --rose:#fb7185;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:
+      radial-gradient(1100px 680px at 12% -12%, rgba(56,189,248,.15), transparent 62%),
+      radial-gradient(900px 620px at 96% 2%, rgba(167,139,250,.14), transparent 58%),
+      radial-gradient(820px 820px at 62% 112%, rgba(251,191,36,.07), transparent 60%),
+      #070b14;
+    color:var(--text);
+    font-family:"Inter",system-ui,-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:34px 22px 70px}
+
+  header .eyebrow{
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;
+    color:#8ab4ff;border:1px solid rgba(138,180,255,.28);
+    background:rgba(138,180,255,.08);
+    padding:5px 11px;border-radius:99px;margin-bottom:16px;
+  }
+  header .eyebrow::before{content:"";width:5px;height:5px;border-radius:99px;background:#60a5fa;box-shadow:0 0 10px #60a5fa}
+  h1{
+    margin:0 0 10px;font-size:clamp(26px,3.6vw,40px);line-height:1.18;
+    letter-spacing:-.02em;font-weight:700;
+  }
+  h1 em{font-style:normal;background:linear-gradient(92deg,#67e8f9,#a78bfa 55%,#fbbf24);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .lede{margin:0;color:var(--muted);font-size:15px;line-height:1.7;max-width:62ch}
+
+  .grid{display:grid;grid-template-columns:1.08fr .92fr;gap:20px;align-items:start;margin-top:26px}
+  @media (max-width:940px){ .grid{grid-template-columns:1fr} }
+
+  /* ---------- 画布 ---------- */
+  .stage{
+    position:relative;aspect-ratio:1/1;border-radius:24px;overflow:hidden;
+    background:linear-gradient(180deg,#0b1220,#080c16);
+    border:1px solid var(--line);
+    box-shadow:0 40px 90px -50px rgba(0,0,0,.95), inset 0 1px 0 rgba(255,255,255,.05);
+    user-select:none;-webkit-user-select:none;
+  }
+  .stage canvas{display:block;width:100%;height:100%;touch-action:none}
+  .stage-hint{
+    position:absolute;left:16px;top:14px;display:flex;gap:8px;align-items:center;
+    font-size:11.5px;color:#8fa0c0;background:rgba(8,12,22,.55);
+    border:1px solid rgba(255,255,255,.08);padding:5px 10px;border-radius:99px;
+    backdrop-filter:blur(8px);pointer-events:none;
+  }
+  .dot{width:6px;height:6px;border-radius:99px;background:#4ade80;box-shadow:0 0 8px #4ade80}
+  .stage-foot{
+    position:absolute;right:16px;bottom:13px;font-size:11.5px;color:#6f7f9e;pointer-events:none;
+  }
+
+  /* ---------- 面板 ---------- */
+  .panel{display:flex;flex-direction:column;gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 18px 16px}
+  .card-title{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:var(--muted);letter-spacing:.06em}
+
+  .score-value{
+    display:flex;align-items:flex-end;gap:4px;margin-top:6px;
+    font-variant-numeric:tabular-nums;letter-spacing:-.03em;line-height:1;
+  }
+  .score-value #score{font-size:50px;font-weight:700;
+    background:linear-gradient(180deg,#ffffff,#b9c8ea);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .score-value .pct{font-size:19px;font-weight:600;color:#9fb0d2;padding-bottom:6px}
+
+  .bar{position:relative;height:9px;border-radius:99px;background:rgba(255,255,255,.075);margin-top:16px}
+  .bar-fill{position:absolute;inset:0 auto 0 0;border-radius:99px;width:0;
+    background:linear-gradient(90deg,#22d3ee,#60a5fa 55%,#a78bfa);
+    box-shadow:0 0 18px rgba(96,165,250,.45)}
+  .mark{position:absolute;top:-5px;width:2px;height:19px;border-radius:2px;transform:translateX(-1px);transition:left .25s ease}
+  .mark.ub{background:rgba(251,191,36,.85)}
+  .mark.opt{background:rgba(255,255,255,.6)}
+  .bar-legend{display:flex;justify-content:space-between;margin-top:9px;font-size:11.5px;color:var(--dim)}
+  .bar-legend span{display:inline-flex;align-items:center}
+  .bar-legend .mk{width:2px;height:10px;border-radius:2px;display:inline-block;margin-right:6px}
+  .bar-legend .mk.opt{background:rgba(255,255,255,.6)}
+  .bar-legend .mk.ub{background:rgba(251,191,36,.85)}
+  .bar-legend b{color:#c7d5f0;font-weight:600;font-variant-numeric:tabular-nums;margin-left:5px}
+
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:1px;margin-top:14px;
+    background:var(--line);border-radius:12px;overflow:hidden}
+  .stat{background:#0b101c;padding:10px 12px;display:flex;flex-direction:column;gap:3px}
+  .stat span{font-size:11px;color:var(--dim)}
+  .stat b{font-size:14.5px;font-weight:600;font-variant-numeric:tabular-nums;color:#dbe5fb}
+
+  .controls{display:grid;grid-template-columns:1fr auto;gap:9px;margin-top:0}
+  button{
+    font-family:inherit;font-size:13.5px;font-weight:600;color:#dbe5fb;
+    background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);
+    padding:11px 16px;border-radius:12px;cursor:pointer;
+    transition:background .16s,transform .08s,border-color .16s,opacity .16s;
+  }
+  button:hover{background:rgba(255,255,255,.12)}
+  button:active{transform:translateY(1px)}
+  button.primary{
+    color:#061018;border:none;
+    background:linear-gradient(100deg,#67e8f9,#818cf8 60%,#c084fc);
+    box-shadow:0 10px 30px -12px rgba(129,140,248,.9);
+  }
+  button.primary:hover{filter:brightness(1.07)}
+  button:disabled{opacity:.55;cursor:default;transform:none}
+
+  .slider-row{display:flex;align-items:center;gap:12px;margin-top:13px}
+  .slider-row label{font-size:12px;color:var(--muted);white-space:nowrap}
+  .slider-row input[type=range]{
+    -webkit-appearance:none;appearance:none;flex:1;height:4px;border-radius:99px;
+    background:linear-gradient(90deg,rgba(56,189,248,.85),rgba(167,139,250,.85));outline:none;
+  }
+  .slider-row input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:15px;height:15px;border-radius:99px;background:#fff;
+    border:2px solid #818cf8;box-shadow:0 0 0 4px rgba(129,140,248,.16);cursor:pointer;
+  }
+  .slider-row input[type=range]::-moz-range-thumb{
+    width:13px;height:13px;border-radius:99px;background:#fff;border:2px solid #818cf8;cursor:pointer;
+  }
+  .slider-row .val{font-size:12px;color:#c7d5f0;font-variant-numeric:tabular-nums;width:52px;text-align:right}
+
+  .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11.5px;color:var(--dim)}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .legend i{width:9px;height:9px;border-radius:2.5px;display:inline-block}
+
+  .note{font-size:11.5px;line-height:1.6;color:var(--dim);margin-top:2px}
+
+  /* ---------- 模型 ---------- */
+  .model{margin-top:26px;border:1px solid var(--line);border-radius:22px;
+    background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02));
+    padding:26px 24px}
+  .model h2{margin:0 0 4px;font-size:19px;letter-spacing:-.01em;font-weight:700}
+  .model .sub{margin:0 0 20px;font-size:13px;color:var(--muted)}
+  .model-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:26px}
+  @media (max-width:860px){ .model-grid{grid-template-columns:1fr;gap:22px} }
+  .model h3{font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;color:#8ab4ff;margin:0 0 12px;font-weight:600}
+  .model ul{margin:0;padding-left:16px;color:#b8c6e2;font-size:13.5px;line-height:1.85}
+  .model ul li::marker{color:#4d5c7c}
+  .model ul b{color:#e9eefc;font-weight:600}
+  .model p{margin:0 0 10px;color:#b8c6e2;font-size:13.5px;line-height:1.8}
+  pre{
+    margin:0 0 10px;padding:14px 15px;border-radius:12px;
+    background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.07);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:12px;line-height:1.85;color:#c7d2fe;overflow-x:auto;
+  }
+  pre .kw{color:#fbbf24}
+  pre .cm{color:#64748b}
+  .sym{font-size:11.5px;line-height:1.75;color:var(--dim)}
+  .sym b{color:#c7d5f0;font-family:ui-monospace,monospace;font-weight:600}
+  .foot{margin-top:22px;font-size:11.5px;color:var(--dim);text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">最大覆盖选址 · 课堂小游戏</div>
+    <h1>三个圆盘，最多能<em>盖住</em>多少？</h1>
+    <p class="lede">拖动 A / B / C 三个小圆盘，让它们在大圆里盖住的面积尽可能大，圆心必须留在大圆内。</p>
+  </header>
+
+  <div class="grid">
+    <div class="stage" id="stage">
+      <canvas id="cv"></canvas>
+      <div class="stage-hint"><i class="dot"></i>拖动圆盘换位置</div>
+      <div class="stage-foot">圆心须落在大圆内</div>
+    </div>
+
+    <div class="panel">
+      <div class="card">
+        <div class="card-title"><span>当前覆盖面积</span><span>占大圆</span></div>
+        <div class="score-value"><span id="score">0.0</span><span class="pct">%</span></div>
+        <div class="bar">
+          <div class="bar-fill" id="barFill"></div>
+          <div class="mark ub" id="barUB" style="left:75%"></div>
+          <div class="mark opt" id="barOpt" style="left:0;display:none"></div>
+        </div>
+        <div class="bar-legend">
+          <span><i class="mk opt"></i>最优近似 <b id="opt">—</b></span>
+          <span><i class="mk ub"></i>理论上界（不重叠）<b id="ub">75.0%</b></span>
+        </div>
+        <div class="stats">
+          <div class="stat"><span>本局最佳</span><b id="best">0.0%</b></div>
+          <div class="stat"><span>距最优</span><b id="gap">—</b></div>
+          <div class="stat"><span>重叠浪费</span><b id="overlap">0.0%</b></div>
+          <div class="stat"><span>溢出大圆</span><b id="overflow">0.0%</b></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="controls">
+          <button class="primary" id="btnOpt">跳到最优解</button>
+          <button id="btnReset">重来</button>
+        </div>
+        <div class="slider-row">
+          <label for="rad">小圆盘半径</label>
+          <input id="rad" type="range" min="35" max="62" step="1" value="50"/>
+          <span class="val" id="radVal">0.50 R</span>
+        </div>
+        <div class="legend" style="margin-top:16px">
+          <span><i style="background:rgba(56,189,248,.85)"></i>覆盖 1 次</span>
+          <span><i style="background:rgba(251,191,36,.9)"></i>重叠 2 次（浪费）</span>
+          <span><i style="background:rgba(251,113,133,.95)"></i>重叠 3 次</span>
+          <span><i style="background:rgba(148,163,184,.6)"></i>溢出大圆</span>
+        </div>
+        <p class="note">数字由网格采样估算（精度约 ±0.3%）；浅色小点是尚未被覆盖的需求点。</p>
+      </div>
+    </div>
+  </div>
+
+  <section class="model">
+    <h2>这个游戏，就是「最大覆盖选址问题」</h2>
+    <p class="sub">你刚才做的每一次拖动，本质上都在求解一个连续型的覆盖选址模型。</p>
+    <div class="model-grid">
+      <div>
+        <h3>把游戏翻译成选址</h3>
+        <ul>
+          <li><b>大圆</b> = 需求区域，圆内每一点都有人需要服务</li>
+          <li><b>小圆</b> = 一个设施的服务范围，半径 r 就是服务半径</li>
+          <li><b>三个小圆</b> = 预算只够建 3 个站</li>
+          <li><b>拖动</b> = 给这 3 个站选址；<b>覆盖面积</b> = 被服务到的需求量</li>
+          <li>目标：用有限的设施，覆盖尽可能多的需求</li>
+        </ul>
+      </div>
+      <div>
+        <h3>写成整数规划（MCLP）</h3>
+<pre><span class="kw">max</span>   Σ<sub>j∈J</sub> w<sub>j</sub> · z<sub>j</sub>
+<span class="kw">s.t.</span>  z<sub>j</sub> ≤ Σ<sub>i∈N</sub> a<sub>ij</sub> · y<sub>i</sub>    ∀ j ∈ J
+      Σ<sub>i∈N</sub> y<sub>i</sub> = 3
+      y<sub>i</sub> ∈ {0,1},  z<sub>j</sub> ∈ {0,1}</pre>
+        <p class="sym">
+          <b>y<sub>i</sub></b> 在候选点 i 建站则为 1　<b>z<sub>j</sub></b> 需求点 j 被覆盖则为 1<br/>
+          <b>a<sub>ij</sub></b> i 的服务半径能覆盖 j 则为 1　<b>w<sub>j</sub></b> 需求点权重（人数）
+        </p>
+      </div>
+      <div>
+        <h3>接着往下想</h3>
+        <p>把半径调到 0.6R，最优覆盖率能超过 75% 吗？为什么「理论上界」总是够不到？</p>
+        <p>如果需求不均匀（市中心密、郊区稀），三个圆会往哪儿挪？</p>
+        <p>如果站点只能建在 20 个指定小区里，游戏会变成什么样？——把区域离散成需求点，就得到标准的 MCLP，可用整数规划或「贪心 + 局部搜索」求解。</p>
+      </div>
+    </div>
+  </section>
+  <p class="foot">最优解由多起点局部搜索近似求得，用于课堂对照，不保证全局最优。</p>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $('cv');
+  var ctx = cv.getContext('2d');
+
+  var W = 0, H = 0, DPR = 1;
+  var view = { cx: 0, cy: 0, scale: 1 };
+  var COLORS = ['#38bdf8', '#a78bfa', '#34d399'];
+  var START = [-0.38, -0.10, -0.15, 0.30, -0.55, 0.20];
+
+  var state = {
+    r: 0.5,
+    centers: START.slice(),
+    drag: -1,
+    hover: -1,
+    best: 0,
+    optimal: null,      // { c: [...], v: 0..1 }
+    computing: false,
+    animating: false
+  };
+
+  /* ---------------- 采样网格 ---------------- */
+  function makeGrid(n, insideOnly) {
+    var out = [];
+    for (var j = 0; j < n; j++) {
+      var y = 1 - (j + 0.5) * 2 / n;
+      for (var i = 0; i < n; i++) {
+        var x = -1 + (i + 0.5) * 2 / n;
+        if (insideOnly && x * x + y * y > 1) continue;
+        out.push(x, y);
+      }
+    }
+    return new Float32Array(out);
+  }
+  var FINE = makeGrid(180, false);      // 整个包围盒，用于统计
+  var FINE_IN = makeGrid(180, true);    // 只含大圆内，用于精修
+  var COARSE = makeGrid(80, true);      // 搜索用
+
+  /* ---------------- 覆盖统计 ---------------- */
+  function evalStats(c, r) {
+    var r2 = r * r, inside = 0, cov = 0, hits = 0, outCov = 0;
+    var n = FINE.length / 2;
+    for (var i = 0; i < n; i++) {
+      var x = FINE[2 * i], y = FINE[2 * i + 1];
+      var c0 = 0;
+      for (var k = 0; k < 3; k++) {
+        var dx = x - c[2 * k], dy = y - c[2 * k + 1];
+        if (dx * dx + dy * dy <= r2) c0++;
+      }
+      if (x * x + y * y <= 1) {
+        inside++;
+        if (c0 > 0) { cov++; hits += c0; }
+      } else if (c0 > 0) {
+        outCov++;
+      }
+    }
+    return { score: cov / inside, overlap: (hits - cov) / inside, overflow: outCov / inside };
+  }
+
+  function coverageOn(c, r, pts) {
+    var r2 = r * r, n = pts.length / 2, hit = 0;
+    for (var i = 0; i < n; i++) {
+      var x = pts[2 * i], y = pts[2 * i + 1];
+      var dx0 = x - c[0], dy0 = y - c[1];
+      if (dx0 * dx0 + dy0 * dy0 <= r2) { hit++; continue; }
+      var dx1 = x - c[2], dy1 = y - c[3];
+      if (dx1 * dx1 + dy1 * dy1 <= r2) { hit++; continue; }
+      var dx2 = x - c[4], dy2 = y - c[5];
+      if (dx2 * dx2 + dy2 * dy2 <= r2) hit++;
+    }
+    return hit / n;
+  }
+
+  function clampCenters(c) {
+    for (var k = 0; k < 3; k++) {
+      var x = c[2 * k], y = c[2 * k + 1];
+      var d = Math.sqrt(x * x + y * y);
+      if (d > 1) { c[2 * k] = x / d; c[2 * k + 1] = y / d; }
+    }
+    return c;
+  }
+
+  function patternSearch(start, r, pts, step0, minStep) {
+    var c = clampCenters(start.slice());
+    var v = coverageOn(c, r, pts);
+    var step = step0, guard = 0;
+    while (step >= minStep && guard++ < 400) {
+      var improved = false;
+      for (var k = 0; k < 6; k++) {
+        for (var s = 1; s >= -1; s -= 2) {
+          var t = c.slice();
+          t[k] += s * step;
+          clampCenters(t);
+          var v2 = coverageOn(t, r, pts);
+          if (v2 > v + 1e-12) { c = t; v = v2; improved = true; }
+        }
+      }
+      if (!improved) step *= 0.5;
+    }
+    return { c: c, v: v };
+  }
+
+  function computeOptimal(r) {
+    var starts = [], d, rot, k, t, a;
+    for (d = 0.15; d <= 0.95; d += 0.08) {
+      for (rot = 0; rot < 3; rot++) {
+        var c = [];
+        for (k = 0; k < 3; k++) {
+          a = rot * Math.PI / 9 + k * 2 * Math.PI / 3;
+          c.push(d * Math.cos(a), d * Math.sin(a));
+        }
+        starts.push(c);
+      }
+    }
+    var seed = 20240517;
+    var rnd = function () { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (t = 0; t < 12; t++) {
+      var cr = [];
+      for (k = 0; k < 3; k++) {
+        var ang = rnd() * Math.PI * 2, dd = Math.sqrt(rnd()) * 0.98;
+        cr.push(dd * Math.cos(ang), dd * Math.sin(ang));
+      }
+      starts.push(cr);
+    }
+    var pre = starts.map(function (c0) { return { c: c0, v: coverageOn(c0, r, COARSE) }; })
+                   .sort(function (p, q) { return q.v - p.v; });
+    var best = null;
+    for (var i = 0; i < Math.min(6, pre.length); i++) {
+      var res = patternSearch(pre[i].c, r, COARSE, 0.18, 0.004);
+      if (!best || res.v > best.v) best = res;
+    }
+    var fine = patternSearch(best.c, r, FINE_IN, 0.04, 0.0015);
+    return { c: fine.c, v: coverageOn(fine.c, r, FINE_IN) };
+  }
+
+  /* ---------------- 覆盖区域绘制（矢量） ---------------- */
+  // 两个等半径圆的交集（透镜形）
+  function traceLens(g, A, B, rp) {
+    var dx = B[0] - A[0], dy = B[1] - A[1];
+    var d = Math.sqrt(dx * dx + dy * dy);
+    if (d >= 2 * rp - 1e-9 || d < 1e-9) return false;
+    var th = Math.atan2(dy, dx);
+    var al = Math.acos(Math.min(1, d / (2 * rp)));
+    g.beginPath();
+    g.arc(A[0], A[1], rp, th - al, th + al);
+    g.arc(B[0], B[1], rp, th + Math.PI - al, th + Math.PI + al);
+    g.closePath();
+    return true;
+  }
+
+  function paintCoverage() {
+    var cx = view.cx, cy = view.cy, R = view.scale, rp = state.r * R;
+    var c = state.centers;
+    var P = [
+      [cx + c[0] * R, cy + c[1] * R],
+      [cx + c[2] * R, cy + c[3] * R],
+      [cx + c[4] * R, cy + c[5] * R]
+    ];
+    var i;
+
+    // 大圆内的覆盖：联合体 → 两两重叠 → 三重重叠
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
+
+    ctx.beginPath();
+    for (i = 0; i < 3; i++) ctx.arc(P[i][0], P[i][1], rp, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(56,189,248,.34)';
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(251,191,36,.82)';
+    var pairs = [[0, 1], [0, 2], [1, 2]];
+    for (i = 0; i < 3; i++) {
+      if (traceLens(ctx, P[pairs[i][0]], P[pairs[i][1]], rp)) ctx.fill();
+    }
+
+    ctx.save();
+    if (traceLens(ctx, P[0], P[1], rp)) {
+      ctx.clip();
+      if (traceLens(ctx, P[0], P[2], rp)) {
+        ctx.fillStyle = 'rgba(251,113,133,.92)';
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    ctx.restore();
+
+    // 大圆之外的溢出部分
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, W, H);
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.clip('evenodd');
+    ctx.beginPath();
+    for (i = 0; i < 3; i++) ctx.arc(P[i][0], P[i][1], rp, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(148,163,184,.20)';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /* ---------------- 绘制 ---------------- */
+  function draw() {
+    if (!W || !H) return;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    var cx = view.cx, cy = view.cy, R = view.scale;
+    var c = state.centers, r = state.r, r2 = r * r;
+
+    // 大圆底
+    var g = ctx.createRadialGradient(cx - R * 0.32, cy - R * 0.36, R * 0.08, cx, cy, R * 1.06);
+    g.addColorStop(0, '#111c31');
+    g.addColorStop(1, '#0a1120');
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fillStyle = g; ctx.fill();
+
+    // 未被覆盖的需求点
+    ctx.fillStyle = 'rgba(160,180,215,.22)';
+    var step = 0.108;
+    for (var y = -1; y <= 1; y += step) {
+      for (var x = -1; x <= 1; x += step) {
+        if (x * x + y * y > 0.985) continue;
+        var covered = false;
+        for (var k = 0; k < 3; k++) {
+          var dx = x - c[2 * k], dy = y - c[2 * k + 1];
+          if (dx * dx + dy * dy <= r2) { covered = true; break; }
+        }
+        if (!covered) {
+          ctx.beginPath();
+          ctx.arc(cx + x * R, cy + y * R, 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // 覆盖区域
+    paintCoverage();
+
+    // 大圆轮廓
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,.30)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // 三个小圆轮廓
+    for (var m = 0; m < 3; m++) {
+      var sx = cx + c[2 * m] * R, sy = cy + c[2 * m + 1] * R;
+      ctx.beginPath(); ctx.arc(sx, sy, r * R, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,.5)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+
+    // 拖拽手柄
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (var q = 0; q < 3; q++) {
+      var hx = cx + c[2 * q] * R, hy = cy + c[2 * q + 1] * R;
+      var active = (state.drag === q || state.hover === q);
+      var rad = active ? 14 : 11.5;
+      ctx.beginPath(); ctx.arc(hx, hy, rad, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(8,12,22,.94)'; ctx.fill();
+      ctx.strokeStyle = COLORS[q]; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = '#eef4ff';
+      ctx.font = '600 11px ui-sans-serif, system-ui, -apple-system, sans-serif';
+      ctx.fillText('ABC'.charAt(q), hx, hy + 0.5);
+    }
+  }
+
+  /* ---------------- 界面刷新 ---------------- */
+  var stats = { score: 0, overlap: 0, overflow: 0 };
+  var pct = function (v) { return (v * 100).toFixed(1) + '%'; };
+
+  function updateUI() {
+    $('score').textContent = (stats.score * 100).toFixed(1);
+    $('barFill').style.width = (stats.score * 100).toFixed(2) + '%';
+
+    var ub = Math.min(1, 3 * state.r * state.r);
+    $('ub').textContent = pct(ub);
+    $('barUB').style.left = (ub * 100) + '%';
+
+    $('best').textContent = pct(state.best);
+    $('overlap').textContent = pct(stats.overlap);
+    $('overflow').textContent = pct(stats.overflow);
+
+    var optEl = $('opt'), barOpt = $('barOpt'), gapEl = $('gap'), btn = $('btnOpt');
+    if (state.optimal) {
+      optEl.textContent = pct(state.optimal.v);
+      barOpt.style.display = 'block';
+      barOpt.style.left = (state.optimal.v * 100) + '%';
+      if (stats.score >= state.optimal.v - 0.002) {
+        gapEl.textContent = '已到位';
+        gapEl.style.color = '#4ade80';
+      } else {
+        gapEl.textContent = '−' + ((state.optimal.v - stats.score) * 100).toFixed(1) + ' pt';
+        gapEl.style.color = '';
+      }
+      btn.disabled = false;
+      btn.textContent = '跳到最优解';
+    } else {
+      optEl.textContent = state.computing ? '计算中…' : '—';
+      barOpt.style.display = 'none';
+      gapEl.textContent = '—';
+      btn.disabled = state.computing;
+      btn.textContent = state.computing ? '正在求解…' : '跳到最优解';
+    }
+  }
+
+  function refresh() {
+    stats = evalStats(state.centers, state.r);
+    if (stats.score > state.best) state.best = stats.score;
+    updateUI();
+    draw();
+  }
+
+  var rafPending = false;
+  function scheduleRefresh() {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(function () { rafPending = false; refresh(); });
+  }
+
+  /* ---------------- 尺寸 ---------------- */
+  function resize() {
+    var rect = cv.parentElement.getBoundingClientRect();
+    W = Math.max(1, Math.round(rect.width));
+    H = Math.max(1, Math.round(rect.height));
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(W * DPR);
+    cv.height = Math.round(H * DPR);
+    view.scale = Math.min(W, H) * 0.425;
+    view.cx = W / 2;
+    view.cy = H / 2;
+    refresh();
+  }
+
+  /* ---------------- 交互 ---------------- */
+  function toWorld(clientX, clientY) {
+    var rect = cv.getBoundingClientRect();
+    return [(clientX - rect.left - view.cx) / view.scale, (clientY - rect.top - view.cy) / view.scale];
+  }
+
+  function pickDisk(wx, wy) {
+    var best = -1, bd = Infinity;
+    for (var k = 0; k < 3; k++) {
+      var dx = wx - state.centers[2 * k], dy = wy - state.centers[2 * k + 1];
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (d < bd) { bd = d; best = k; }
+    }
+    var grab = Math.max(state.r * 0.92, 16 / view.scale);
+    return bd <= grab ? best : -1;
+  }
+
+  cv.addEventListener('pointerdown', function (e) {
+    if (state.animating) return;
+    var w = toWorld(e.clientX, e.clientY);
+    var idx = pickDisk(w[0], w[1]);
+    if (idx < 0) return;
+    state.drag = idx;
+    state.hover = idx;
+    cv.setPointerCapture(e.pointerId);
+    cv.style.cursor = 'grabbing';
+    draw();
+  });
+
+  cv.addEventListener('pointermove', function (e) {
+    var w = toWorld(e.clientX, e.clientY);
+    if (state.drag >= 0) {
+      var len = Math.sqrt(w[0] * w[0] + w[1] * w[1]);
+      if (len > 1) { w[0] /= len; w[1] /= len; }
+      state.centers[2 * state.drag] = w[0];
+      state.centers[2 * state.drag + 1] = w[1];
+      scheduleRefresh();
+    } else {
+      var idx = pickDisk(w[0], w[1]);
+      if (idx !== state.hover) {
+        state.hover = idx;
+        cv.style.cursor = idx >= 0 ? 'grab' : 'default';
+        draw();
+      }
+    }
+  });
+
+  function endDrag(e) {
+    if (state.drag < 0) return;
+    state.drag = -1;
+    cv.style.cursor = state.hover >= 0 ? 'grab' : 'default';
+    if (e && e.pointerId !== undefined && cv.hasPointerCapture && cv.hasPointerCapture(e.pointerId)) {
+      cv.releasePointerCapture(e.pointerId);
+    }
+    draw();
+  }
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', endDrag);
+
+  /* ---------------- 最优解 ---------------- */
+  
+
+  /* ---------------- 启动 ---------------- */
+  window.addEventListener('resize', resize);
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () { resize(); }).observe(cv.parentElement);
+  }
+  resize();
+  scheduleOptimal();
+})();
+</script>
+</body>
+</html>
